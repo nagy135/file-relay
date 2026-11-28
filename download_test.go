@@ -133,26 +133,80 @@ func TestNamedDownloadsAndIPAZipFallback(t *testing.T) {
 }
 
 func TestDownloadPageAndNamedURLCheckExpiryAndStorage(t *testing.T) {
-	for _, missing := range []bool{false, true} {
-		a := testRelay(t)
-		_, path := uploadFile(t, a, "app.ipa", "package bytes")
-		if missing {
-			if err := os.Remove(filepath.Join(a.dir, strings.TrimPrefix(path, "/"), "content")); err != nil {
-				t.Fatal(err)
+	for _, state := range []string{"expired", "cleaned up", "missing content"} {
+		t.Run(state, func(t *testing.T) {
+			a := testRelay(t)
+			_, path := uploadFile(t, a, "app.ipa", "package bytes")
+			if state == "missing content" {
+				if err := os.Remove(filepath.Join(a.dir, strings.TrimPrefix(path, "/"), "content")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				now := a.now().Add(time.Hour)
+				a.now = func() time.Time { return now }
+				if state == "cleaned up" {
+					a.cleanup()
+				}
 			}
-		} else {
-			now := a.now().Add(time.Hour)
-			a.now = func() time.Time { return now }
-		}
-		for _, endpoint := range []string{path, "/download" + path + "/app.ipa", "/download" + path + "/app.ipa.zip"} {
-			r := httptest.NewRequest("GET", endpoint, nil)
-			r.Header.Set("Accept", "text/html")
+			for _, endpoint := range []string{path, path + "?play=1", path + "?stream=1"} {
+				r := httptest.NewRequest("GET", endpoint, nil)
+				r.Header.Set("Accept", "text/html")
+				w := httptest.NewRecorder()
+				a.handler().ServeHTTP(w, r)
+				body := w.Body.String()
+				if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+					w.Header().Get("Vary") != "Accept" || w.Header().Get("Content-Length") != strconv.Itoa(len(body)) ||
+					!strings.Contains(body, "This link probably expired.") || !strings.Contains(body, "The link might also be invalid.") ||
+					!strings.Contains(body, "Ask the sender to share a new link.") ||
+					strings.Contains(body, "app.ipa") || strings.Contains(body, path) {
+					t.Fatalf("unexpected unavailable page: %d %v %s", w.Code, w.Header(), body)
+				}
+			}
+			for _, name := range []string{"app.ipa", "app.ipa.zip"} {
+				r := httptest.NewRequest("GET", "/download"+path+"/"+name, nil)
+				r.Header.Set("Accept", "text/html")
+				w := httptest.NewRecorder()
+				a.handler().ServeHTTP(w, r)
+				if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" ||
+					w.Body.String() != "404 page not found\n" {
+					t.Fatalf("unexpected named download error: %d %v %s", w.Code, w.Header(), w.Body.String())
+				}
+			}
+		})
+	}
+}
+
+func TestUnavailableDownloadNegotiation(t *testing.T) {
+	a := testRelay(t)
+	path := "/00000000-0000-4000-8000-000000000000"
+	for _, tc := range []struct {
+		name, method, query, accept, rangeHeader string
+		wantHTML                                 bool
+	}{
+		{"browser HEAD", "HEAD", "", "text/html", "", true},
+		{"curl", "GET", "", "*/*", "", false},
+		{"explicit download", "GET", "?download=1", "text/html", "", false},
+		{"media stream", "GET", "?play=1&stream=1", "text/html", "", false},
+		{"range", "GET", "", "text/html", "bytes=0-6", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, path+tc.query, nil)
+			r.Header.Set("Accept", tc.accept)
+			r.Header.Set("Range", tc.rangeHeader)
 			w := httptest.NewRecorder()
 			a.handler().ServeHTTP(w, r)
-			if w.Code != 404 || strings.Contains(w.Body.String(), "app.ipa") {
-				t.Fatalf("unavailable file exposed: %d %s", w.Code, w.Body.String())
+			if w.Code != http.StatusNotFound || w.Header().Get("Vary") != "Accept" {
+				t.Fatalf("unexpected response: %d %v", w.Code, w.Header())
 			}
-		}
+			if tc.wantHTML {
+				length, err := strconv.Atoi(w.Header().Get("Content-Length"))
+				if err != nil || length <= 0 || w.Body.Len() != 0 || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+					t.Fatalf("invalid HTML HEAD response: %v %q", w.Header(), w.Body.String())
+				}
+			} else if w.Body.String() != "404 page not found\n" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+				t.Fatalf("unexpected direct response: %v %q", w.Header(), w.Body.String())
+			}
+		})
 	}
 }
 

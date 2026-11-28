@@ -16,12 +16,12 @@ func (a *relay) download(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := a.readMetadata(id)
 	if err != nil || !a.now().Before(m.ExpiresAt) {
-		http.NotFound(w, r)
+		serveUnavailableDownload(w, r)
 		return
 	}
 	f, err := os.Open(filepath.Join(a.dir, id, "content"))
 	if err != nil {
-		http.NotFound(w, r)
+		serveUnavailableDownload(w, r)
 		return
 	}
 	defer f.Close()
