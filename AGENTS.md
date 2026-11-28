@@ -18,6 +18,10 @@ curl -fsS http://127.0.0.1:13006/healthz
 
 Confirm the checkout SHA matches the published revision before rebuilding.
 Check that `relay` is healthy and that the behavior being deployed works
-through `https://relay.infiniter.tech` after the rebuild. The local port is
+through `https://relay.infiniter.tech` after the rebuild. To smoke-test the
+download page, upload a small test file with the default expiry and request
+the returned URL with `Accept: text/html`. Verify the page displays the
+remaining duration and exact UTC expiry. Request the same URL without that
+header to verify it returns the original bytes. The local port is
 bound to loopback and nginx serves the public HTTPS endpoint. Preserve the
 checkout's `.env` and the `relay-data` volume, which holds active uploads.

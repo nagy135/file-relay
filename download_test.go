@@ -19,6 +19,8 @@ import (
 func TestBrowserDownloadPageAndDirectClients(t *testing.T) {
 	a := testRelay(t)
 	_, path := uploadFile(t, a, "app.ipa", "package bytes")
+	now := a.now().Add(5 * time.Minute)
+	a.now = func() time.Time { return now }
 	for _, tc := range []struct {
 		name, method, query, accept, rangeHeader string
 		wantPage                                 bool
@@ -56,6 +58,8 @@ func TestBrowserDownloadPageAndDirectClients(t *testing.T) {
 					}
 				} else if !strings.Contains(w.Body.String(), `href="/download`+path+`/app.ipa" download="app.ipa"`) || !strings.Contains(w.Body.String(), "Save as ZIP") {
 					t.Fatalf("missing download actions: %s", w.Body.String())
+				} else if !strings.Contains(w.Body.String(), "Available for 55 minutes (Tue, 22 Sep 2026 13:00:00 UTC).") {
+					t.Fatalf("incorrect expiry notice: %s", w.Body.String())
 				}
 			} else {
 				want := "package bytes"
@@ -67,6 +71,22 @@ func TestBrowserDownloadPageAndDirectClients(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFormatRemaining(t *testing.T) {
+	for _, tc := range []struct {
+		remaining time.Duration
+		want      string
+	}{
+		{32*24*time.Hour + 3*time.Hour + 5*time.Minute, "1 month, 2 days, 3 hours and 5 minutes"},
+		{30 * 24 * time.Hour, "1 month"},
+		{24*time.Hour + time.Minute, "1 day and 1 minute"},
+		{59 * time.Second, "less than a minute"},
+	} {
+		if got := formatRemaining(tc.remaining); got != tc.want {
+			t.Errorf("formatRemaining(%s) = %q, want %q", tc.remaining, got, tc.want)
+		}
 	}
 }
 

@@ -33,12 +33,46 @@ func acceptsHTML(accept string) bool {
 	return false
 }
 
-func serveDownloadPage(w http.ResponseWriter, r *http.Request, id string, m metadata) {
+func formatRemaining(remaining time.Duration) string {
+	const day = 24 * time.Hour
+	units := []struct {
+		duration time.Duration
+		name     string
+	}{
+		{30 * day, "month"},
+		{day, "day"},
+		{time.Hour, "hour"},
+		{time.Minute, "minute"},
+	}
+
+	var parts []string
+	for _, unit := range units {
+		count := remaining / unit.duration
+		if count > 0 {
+			name := unit.name
+			if count > 1 {
+				name += "s"
+			}
+			parts = append(parts, fmt.Sprintf("%d %s", count, name))
+		}
+		remaining %= unit.duration
+	}
+	if len(parts) == 0 {
+		return "less than a minute"
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+func serveDownloadPage(w http.ResponseWriter, r *http.Request, id string, m metadata, now time.Time) {
 	data := struct {
-		Filename, Size, ExpiresAt, DownloadURL, ZipURL, PlayURL string
+		Filename, Size, Remaining, ExpiresAt, DownloadURL, ZipURL, PlayURL string
 	}{
 		Filename:    m.Filename,
 		Size:        fmt.Sprintf("%d bytes", m.Size),
+		Remaining:   formatRemaining(m.ExpiresAt.Sub(now)),
 		ExpiresAt:   m.ExpiresAt.UTC().Format(time.RFC1123),
 		DownloadURL: "/download/" + id + "/" + url.PathEscape(m.Filename),
 	}

@@ -15,7 +15,8 @@ func (a *relay) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := a.readMetadata(id)
-	if err != nil || !a.now().Before(m.ExpiresAt) {
+	now := a.now()
+	if err != nil || !now.Before(m.ExpiresAt) {
 		serveUnavailableDownload(w, r)
 		return
 	}
@@ -39,7 +40,7 @@ func (a *relay) download(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Add("Vary", "Accept")
 		if r.URL.Query().Get("download") != "1" && r.URL.Query().Get("play") != "1" && r.Header.Get("Range") == "" && acceptsHTML(r.Header.Get("Accept")) {
-			serveDownloadPage(w, r, id, m)
+			serveDownloadPage(w, r, id, m, now)
 			return
 		}
 	}
