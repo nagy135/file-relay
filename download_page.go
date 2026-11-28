@@ -14,6 +14,7 @@ import (
 )
 
 var downloadPage = template.Must(template.ParseFS(webContent, "web/download.html"))
+var unavailablePage = readAsset("download-unavailable.html")
 
 func acceptsHTML(accept string) bool {
 	for _, value := range strings.Split(accept, ",") {
@@ -52,9 +53,31 @@ func serveDownloadPage(w http.ResponseWriter, r *http.Request, id string, m meta
 		http.Error(w, "Could not display download page", http.StatusInternalServerError)
 		return
 	}
+	writeDownloadHTML(w, r, http.StatusOK, body.Bytes())
+}
+
+func serveUnavailableDownload(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("filename") != "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Add("Vary", "Accept")
+	query := r.URL.Query()
+	streaming := query.Get("play") == "1" && query.Get("stream") == "1"
+	if r.Header.Get("Range") != "" || query.Get("download") == "1" ||
+		streaming || !acceptsHTML(r.Header.Get("Accept")) {
+		http.NotFound(w, r)
+		return
+	}
+	// After cleanup, an expired link and an unknown ID look the same.
+	writeDownloadHTML(w, r, http.StatusNotFound, unavailablePage)
+}
+
+func writeDownloadHTML(w http.ResponseWriter, r *http.Request, status int, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(body.Len()))
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		w.Write(body.Bytes())
+		w.Write(body)
 	}
 }

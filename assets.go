@@ -12,11 +12,16 @@ import (
 //go:embed web/*.html web/*.js web/*.css web/assets
 var webContent embed.FS
 
-func asset(name, contentType string) http.HandlerFunc {
+func readAsset(name string) []byte {
 	body, err := webContent.ReadFile("web/" + name)
 	if err != nil {
 		panic(err)
 	}
+	return body
+}
+
+func asset(name, contentType string) http.HandlerFunc {
+	body := readAsset(name)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 		w.Write(body)
