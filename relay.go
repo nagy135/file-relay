@@ -15,6 +15,7 @@ type metadata struct {
 }
 
 type relay struct {
+	quota    storageQuota
 	dir      string
 	baseURL  string
 	limit    int64

@@ -1,5 +1,7 @@
 import type { Settings } from "./types";
 
+export const PRIVATE_RELAY = "https://nixpi.tail6650cb.ts.net:8445";
+
 export function normalizeBaseUrl(input: string): string {
   const url = new URL(input.trim());
   const local =
@@ -18,7 +20,7 @@ export function normalizeBaseUrl(input: string): string {
     url.pathname.replace(/\/+$/, "")
   )
     throw new Error(
-      "Enter only the relay origin, for example https://relay.infiniter.tech.",
+      "Enter only the relay origin, for example https://relay.example.",
     );
   return url.origin;
 }

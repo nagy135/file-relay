@@ -38,6 +38,8 @@ func (a *relay) cleanup() {
 		if !a.now().Before(m.ExpiresAt) {
 			if err := os.RemoveAll(filepath.Join(a.dir, entry.Name())); err != nil {
 				log.Printf("cleanup file %s: %v", entry.Name(), err)
+			} else {
+				a.quota.used.Add(-fileOverhead - m.Size)
 			}
 		}
 	}
@@ -53,13 +55,22 @@ func (a *relay) prepareStorage() error {
 	if err != nil {
 		return err
 	}
+	var used int64
 	for _, entry := range entries {
+		if entry.IsDir() && uuidPattern.MatchString(entry.Name()) {
+			info, err := os.Stat(filepath.Join(a.dir, entry.Name(), "content"))
+			if err != nil {
+				return err
+			}
+			used += fileOverhead + info.Size()
+		}
 		if strings.HasPrefix(entry.Name(), ".upload-") {
 			if err := os.RemoveAll(filepath.Join(a.dir, entry.Name())); err != nil {
 				return err
 			}
 		}
 	}
+	a.quota.used.Store(used)
 	a.cleanup()
 	return nil
 }

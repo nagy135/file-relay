@@ -12,15 +12,15 @@ Expo Router route files stay in `src/app/`; device effects stay out of UI compon
 
 ## Use it
 
-1. Install `dist/file-relay-1.3.0.apk` on an Android phone (Android 7 or newer;
+1. Install `dist/file-relay-1.3.1.apk` on an Android phone (Android 7 or newer;
    ARM64 or ARMv7). The release APK includes its JavaScript bundle and works
    without Metro, Expo Go, or an Expo account.
-2. In Files, Photos, or any other app, select one or more files and choose
+2. Connect to Tailscale with the authorized account. In Files, Photos, or any other app, select one or more files and choose
    **Share → File Relay**.
 3. Review the received files and tap **Upload files**. Each file gets its own
    public download link, with **Copy link** and **Share link** actions.
 4. Open **Settings** and enter the same credentials used for `/dashboard` to
-   see all active uploads. The public upload flow also works without signing in.
+   see all active uploads. Uploads need only the authorized Tailscale connection.
 
 Uploads work immediately with the saved default lifetime. **Settings → Default
 upload expiry** saves a device-only preference (initially 1 hour) that survives
@@ -108,8 +108,9 @@ the upload finishes. Network failures with uncertain completion require
 checking the dashboard before explicitly sending another copy.
 
 Settings are encrypted using Expo SecureStore. The APK contains no dashboard
-credentials. `/api/files` uses HTTP Basic authentication; uploads and download
-links remain public. The default server is `https://relay.infiniter.tech`.
+credentials. `/api/files` uses HTTP Basic authentication; only download links are public.
+The app moves the old production URL to `https://nixpi.tail6650cb.ts.net:8445`
+on load and leaves custom origins alone. Older builds can use this URL in Settings.
 HTTPS is required except for localhost/private IPv4 addresses for development.
 Incoming sharing uses native code and needs an installed build; Expo Go cannot
 register this app as a share target. This APK targets Android. iOS sharing has

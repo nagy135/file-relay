@@ -19,7 +19,9 @@ curl -fsS http://127.0.0.1:13006/healthz
 Confirm the checkout SHA matches the published revision before rebuilding.
 Check that `relay` is healthy and that the behavior being deployed works
 through `https://relay.infiniter.tech` after the rebuild. To smoke-test the
-download page, upload a small test file with the default expiry and request
+download page, upload a small test file from an authorized Tailscale device to
+`https://nixpi.tail6650cb.ts.net:8445/upload` with the default expiry. Verify
+public POST /upload and GET /dashboard return 404. Request
 the returned URL with `Accept: text/html`. Verify the page displays the
 remaining duration and exact UTC expiry. Request the same URL without that
 header to verify it returns the original bytes. The local port is

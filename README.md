@@ -1,9 +1,9 @@
 # File relay
 
-A public file relay: upload one file, receive a random UUIDv4 download URL.
+A private uploader with public downloads: upload one file, receive a random UUIDv4 download URL.
 Uploaders can choose a lifetime from 1 hour to 30 days (one month), starting
 when the upload completes. The default is 1 hour. Downloads do not extend
-expiry. Public uploads and downloads need no account or upload token.
+expiry. In production, only authorized Tailscale devices can upload. Anyone with a valid link can download.
 A password-protected dashboard lists active files at `/dashboard`.
 
 ## Run with Docker Compose
@@ -97,6 +97,8 @@ codec support; there is no transcoding. The player retains a download fallback.
 Every player and stream request checks the existing file expiry and storage;
 playback never extends availability. Non-video playback requests return 415.
 
+The shared storage budget is 5 GB including in-progress transfers and a 16 KiB allowance per file for metadata and filesystem overhead. New uploads return HTTP 507 when full. Existing files are preserved until expiry. Filenames are limited to 1024 bytes.
+
 The limit is **200 MB (200,000,000 bytes)** per file, including files exactly at
 the limit. Larger files return HTTP 413. Requests must contain exactly one
 multipart `file` field, with an optional `expires_in` text field. The full
@@ -123,16 +125,15 @@ docker compose logs -f
 docker compose down
 ```
 
-There is no application systemd unit or automatic restart policy. Start Compose
-again after reboot. Existing nginx/ACME and Websupport DDNS configuration in the
-`nix-server` repository supplies the public hostname, HTTPS, and proxy to
-`127.0.0.1:13006`. nginx must allow the multipart request overhead and disable
-request buffering for streaming uploads.
+Keep the application on loopback. It trusts its reverse proxy to restrict
+access. The public nginx host in `nix-hosts` permits only GET/HEAD for
+downloads, playback and required assets. A separate loopback listener behind
+Tailscale Serve checks the account and browser origin. Open the private HTTPS
+origin for uploads and the dashboard. Keep `PUBLIC_BASE_URL` on the public
+domain so recipients need no Tailscale account.
 
 ```sh
-curl -fsS -F 'file=@test.txt' https://relay.infiniter.tech/upload
-# Print only the download URL (requires jq):
-curl -fsS -F 'file=@test.txt' https://relay.infiniter.tech/upload | jq -r .url
+curl -fsS -F 'file=@test.txt' https://nixpi.tail6650cb.ts.net:8445/upload
 ```
 
 Files and metadata live in the `relay-data` Docker volume at `/data`, surviving

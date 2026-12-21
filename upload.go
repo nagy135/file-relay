@@ -73,6 +73,21 @@ func (a *relay) upload(w http.ResponseWriter, r *http.Request) {
 	if filename == "" || filename == "." || filename == ".." {
 		filename = "download"
 	}
+	if len(filename) > 1024 {
+		fail(w, http.StatusBadRequest, "filename too long")
+		return
+	}
+	if !a.quota.reserve(fileOverhead) {
+		fail(w, http.StatusInsufficientStorage, errQuota.Error())
+		return
+	}
+	var size int64
+	published := false
+	defer func() {
+		if !published {
+			a.quota.used.Add(-fileOverhead - size)
+		}
+	}()
 	tmp, err := os.MkdirTemp(a.dir, ".upload-")
 	if err != nil {
 		fail(w, http.StatusInsufficientStorage, "storage unavailable")
@@ -84,7 +99,8 @@ func (a *relay) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInsufficientStorage, "storage unavailable")
 		return
 	}
-	size, copyErr := io.Copy(f, io.LimitReader(part, a.limit+1))
+	var copyErr error
+	size, copyErr = io.Copy(quotaWriter{f, &a.quota}, io.LimitReader(part, a.limit+1))
 	if copyErr == nil {
 		copyErr = f.Sync()
 	}
@@ -95,7 +111,9 @@ func (a *relay) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	if copyErr != nil {
 		var pathErr *os.PathError
-		if errors.As(copyErr, &pathErr) {
+		if errors.Is(copyErr, errQuota) {
+			fail(w, http.StatusInsufficientStorage, errQuota.Error())
+		} else if errors.As(copyErr, &pathErr) {
 			fail(w, http.StatusInsufficientStorage, "storage unavailable")
 		} else {
 			uploadReadError(w, copyErr)
@@ -147,6 +165,7 @@ func (a *relay) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInsufficientStorage, "storage unavailable")
 		return
 	}
+	published = true
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Location", a.baseURL+"/"+id)
 	w.WriteHeader(http.StatusCreated)

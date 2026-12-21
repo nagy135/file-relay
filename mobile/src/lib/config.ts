@@ -1,8 +1,9 @@
+import { PRIVATE_RELAY } from "./connection";
 import type { Settings } from "./types";
 import { DEFAULT_EXPIRY_SECONDS } from "./expiry";
 
 export const MAX_FILE_SIZE = 200_000_000;
-export const DEFAULT_URL = "https://relay.infiniter.tech";
+export const DEFAULT_URL = PRIVATE_RELAY;
 export const DEFAULT_SETTINGS: Settings = {
   baseUrl: DEFAULT_URL,
   username: "",
